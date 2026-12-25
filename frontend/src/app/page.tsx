@@ -20,10 +20,6 @@ export default function HomePage() {
           Past predictions
         </Link>
       </main>
-      <p className="status-note" role="note">
-        Experimental prototype. Predicts customer product returns, not COD RTO. The
-        return-risk score is not a verified probability.
-      </p>
     </>
   );
 }

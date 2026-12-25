@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useLocalHistory } from "@/hooks/useLocalHistory";
 import { formatDate, formatRef, roadScore } from "@/lib/format";
 import { clearHistory } from "@/lib/history";
+import { RtoModelDetails } from "./RtoModelDetails";
 import { SiteNav } from "./SiteNav";
 import { VanSvg } from "./VanSvg";
 
@@ -87,6 +88,7 @@ export function HistoryClient() {
           </div>
         </>
       )}
+      <RtoModelDetails />
     </section>
   );
 }

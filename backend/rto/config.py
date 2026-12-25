@@ -80,6 +80,18 @@ MODEL_VERSION_ENV = "RTO_MODEL_VERSION"
 MAX_BODY_BYTES_ENV = "RTO_MAX_BODY_BYTES"
 MERCHANT_CURRENCY_ENV = "RTO_MERCHANT_CURRENCY"
 
+# Separate opt-in experimental serving path for the Phase 3 exploratory baseline.
+# Production RTO serving above stays disabled and unchanged.
+EXPERIMENTAL_ENABLED_ENV = "RTO_EXPERIMENTAL_ENABLED"
+EXPERIMENTAL_MODEL_PATH_ENV = "RTO_EXPERIMENTAL_MODEL_PATH"
+EXPERIMENTAL_MODEL_SHA256_ENV = "RTO_EXPERIMENTAL_MODEL_SHA256"
+DEFAULT_EXPERIMENTAL_MODEL_PATH = BACKEND_DIR / "ml" / "outputs" / "models" / "logistic_regression.joblib"
+DEFAULT_EXPERIMENTAL_MODEL_SHA256 = (
+    "8627992135a33e7b427d0673029da13d940ae0d26cdd7ed89b1b9d635b28684d"
+)
+EXPERIMENTAL_MODEL_NAME = "retra-cod-rto"
+EXPERIMENTAL_MODEL_VERSION = "phase3-logreg-historical-rto-v0.1.0"
+
 DEFAULT_MAX_BODY_BYTES = 16 * 1024  # 16 KB
 DEFAULT_MERCHANT_CURRENCY = "INR"  # Config placeholder; merchant confirmation needed.
 
@@ -124,6 +136,16 @@ def _read_merchant_currency() -> str:
     return raw
 
 
+def _read_experimental_model_path() -> Path:
+    raw = os.getenv(EXPERIMENTAL_MODEL_PATH_ENV, "").strip()
+    return Path(raw) if raw else DEFAULT_EXPERIMENTAL_MODEL_PATH
+
+
+def _read_experimental_sha256() -> str:
+    raw = os.getenv(EXPERIMENTAL_MODEL_SHA256_ENV, "").strip().lower()
+    return raw or DEFAULT_EXPERIMENTAL_MODEL_SHA256
+
+
 @dataclass(frozen=True)
 class RtoSettings:
     """Runtime options for the RTO subsystem only.
@@ -142,5 +164,26 @@ class RtoSettings:
     merchant_currency: str = field(default_factory=_read_merchant_currency)
 
 
+@dataclass(frozen=True)
+class RtoExperimentalSettings:
+    """Runtime options for the separate experimental RTO serving path only.
+
+    Disabled by default. It points at the saved Phase 3 exploratory Logistic
+    Regression artefact and never at the production RTO registry or the
+    product-return model.
+    """
+
+    enabled: bool = field(
+        default_factory=lambda: _read_bool_env(EXPERIMENTAL_ENABLED_ENV, False)
+    )
+    model_path: Path = field(default_factory=_read_experimental_model_path)
+    expected_sha256: str = field(default_factory=_read_experimental_sha256)
+    merchant_currency: str = field(default_factory=_read_merchant_currency)
+
+
 def get_rto_settings() -> RtoSettings:
     return RtoSettings()
+
+
+def get_rto_experimental_settings() -> RtoExperimentalSettings:
+    return RtoExperimentalSettings()

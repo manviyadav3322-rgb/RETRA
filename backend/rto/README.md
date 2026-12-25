@@ -131,6 +131,31 @@ Only after real merchant data with matured terminal outcomes exists, a model is 
 
 Registry checks (`model_registry.py`): safe version folder path, metadata schema, exact target tokens (rejects product-return `returned`), exact model name, contract version, exact nine-feature order, category vocabulary/fallback consistency, approved-status requirements (maturity verified + approval + evaluation summary), artefact file inside the version folder, SHA-256 match. On load it rejects objects that do not expose `predict_score`/`predict_proba` or that expect different features (for example the 13-feature product-return pipeline). Any failure keeps serving unavailable and health `degraded`.
 
+## Separate experimental serving path (disabled by default)
+
+The Phase 3 exploratory Logistic Regression baseline can be served through a separate opt-in path without changing production RTO serving:
+
+| Method | Path | Default behaviour |
+|---|---|---|
+| `GET` | `/rto/experimental/health` | `200`, reports `status: disabled`, `enabled: false` |
+| `POST` | `/predict/rto/experimental` | `503 RTO_EXPERIMENTAL_DISABLED` |
+
+Enable for experimentation only with `RTO_EXPERIMENTAL_ENABLED=true`. The backend then hash-checks and loads `backend/ml/outputs/models/logistic_regression.joblib` (SHA-256 `8627992135a33e7b427d0673029da13d940ae0d26cdd7ed89b1b9d635b28684d`), validates its fitted preprocessing and canonical feature order, and returns a real score with `model_status: exploratory`, `experimental: true` and `target: historical_is_rto`.
+
+The model predicts the historical `isRTO` label from the June 2019 Bangladesh dataset. It is not a completed-RTO model, its score is not a calibrated probability, and it is not trained on Indian merchant data. It is for experimentation and demonstration only, not operational order decisions.
+
+The loader provides a temporary compatibility shim for the artefact's serialized `__main__.RareCategoryGrouper` class and restores `__main__` afterwards. It does not retrain or rewrite the model. Missing, tampered or invalid artifacts keep the path degraded and return `503 RTO_EXPERIMENTAL_MODEL_UNAVAILABLE`. It never falls back to the product-return model or the production RTO service. Production RTO routes stay disabled and unchanged.
+
+Additional environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RTO_EXPERIMENTAL_ENABLED` | `false` | Enables the separate experimental historical-isRTO path |
+| `RTO_EXPERIMENTAL_MODEL_PATH` | `backend/ml/outputs/models/logistic_regression.joblib` | Saved Phase 3 experimental artefact |
+| `RTO_EXPERIMENTAL_MODEL_SHA256` | `8627992135a33e7b427d0673029da13d940ae0d26cdd7ed89b1b9d635b28684d` | Expected artefact hash |
+
+No experimental performance metric is invented or displayed as production readiness.
+
 ## Why experimental models cannot be deployed
 
 - The historical `isRTO` label means "order cancelled after product is already on shipping", not confirmed completed RTO vs confirmed delivery; outcome maturity and terminal status are missing.
@@ -162,7 +187,7 @@ pytest tests -q
 Run only RTO tests:
 
 ```bash
-pytest tests/test_rto_api.py -q
+pytest tests/test_rto_api.py tests/test_rto_experimental.py -q
 ```
 
 ## Run the backend

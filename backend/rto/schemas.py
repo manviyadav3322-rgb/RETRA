@@ -343,6 +343,47 @@ class RtoHealthResponse(BaseModel):
     detail: str | None
 
 
+class RtoExperimentalHealthResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    service: Literal["retra-rto-experimental"] = "retra-rto-experimental"
+    status: Literal["ok", "degraded", "disabled"]
+    enabled: bool
+    model_loaded: bool
+    model_version: str | None
+    model_status: Literal["exploratory"] | None
+    artifact_filename: str | None
+    artifact_sha256: str | None
+    experimental_notice: str
+    training_note: str
+    detail: str | None
+
+
+class RtoExperimentalPredictionResponse(BaseModel):
+    """Success response for the separate experimental historical-isRTO path."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prediction_id: str
+    order_id: str | None
+    contract_version: str = CONTRACT_VERSION
+    model_name: str
+    model_version: str
+    model_status: Literal["exploratory"] = "exploratory"
+    experimental: Literal[True] = True
+    target: Literal["historical_is_rto"] = "historical_is_rto"
+    experimental_notice: str
+    prediction_timestamp: datetime
+    risk_score: float = Field(..., ge=0.0, le=1.0, allow_inf_nan=False)
+    score_label: Literal["Experimental historical RTO risk score"] = (
+        "Experimental historical RTO risk score"
+    )
+    score_semantics: str
+    warnings: list[RtoWarning] = Field(default_factory=list)
+    ignored_fields: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+
 class ValidationIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

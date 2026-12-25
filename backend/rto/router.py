@@ -18,9 +18,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from .config import RtoExperimentalSettings
 from .exceptions import RtoError
+from .experimental import RtoExperimentalService
 from .schemas import (
     RtoErrorResponse,
+    RtoExperimentalHealthResponse,
+    RtoExperimentalPredictionResponse,
     RtoHealthResponse,
     RtoModelInfoResponse,
     RtoPredictionRequest,
@@ -170,9 +174,16 @@ class RtoRoute(APIRoute):
         return route_handler
 
 
-def create_rto_router(rto_service: RtoPredictionService) -> APIRouter:
+def create_rto_router(
+    rto_service: RtoPredictionService,
+    experimental_service: RtoExperimentalService | None = None,
+) -> APIRouter:
     """Create RTO-only routes without touching product-return routes."""
 
+    if experimental_service is None:
+        experimental_service = RtoExperimentalService(
+            RtoExperimentalSettings(enabled=False)
+        )
     router = APIRouter(route_class=RtoRoute, tags=["rto"])
 
     @router.post(
@@ -217,5 +228,40 @@ def create_rto_router(rto_service: RtoPredictionService) -> APIRouter:
     def rto_model_info() -> RtoModelInfoResponse:
         """Describe the loaded RTO model, target definition and feature contract."""
         return rto_service.model_info()
+
+    @router.get(
+        "/rto/experimental/health",
+        response_model=RtoExperimentalHealthResponse,
+        responses={
+            200: {
+                "description": (
+                    "Experimental RTO path health. Separate from production RTO status."
+                )
+            }
+        },
+    )
+    def rto_experimental_health() -> RtoExperimentalHealthResponse:
+        """Report whether the opt-in experimental historical-isRTO model is loaded."""
+        return experimental_service.health_snapshot()
+
+    @router.post(
+        "/predict/rto/experimental",
+        response_model=RtoExperimentalPredictionResponse,
+        responses={
+            400: {"model": RtoErrorResponse, "description": "Malformed JSON request body."},
+            413: {"model": RtoErrorResponse, "description": "Request body too large."},
+            415: {"model": RtoErrorResponse, "description": "Unsupported content type."},
+            422: {"model": RtoErrorResponse, "description": "Invalid request or unsupported category."},
+            503: {
+                "model": RtoErrorResponse,
+                "description": "Experimental RTO mode is disabled or the saved artifact is unavailable.",
+            },
+        },
+    )
+    def predict_rto_experimental(
+        order: RtoPredictionRequest, request: Request
+    ) -> RtoExperimentalPredictionResponse:
+        """Score one COD order with the opt-in exploratory historical-isRTO model."""
+        return experimental_service.predict(order, request.state.rto_request_id)
 
     return router

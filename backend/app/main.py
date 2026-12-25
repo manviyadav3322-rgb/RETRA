@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from rto.experimental import RtoExperimentalService
 from rto.router import create_rto_router
 from rto.service import RtoPredictionService
 
@@ -29,10 +30,12 @@ APP_DESCRIPTION = (
 def create_app(
     service: ModelService | None = None,
     rto_service: RtoPredictionService | None = None,
+    experimental_service: RtoExperimentalService | None = None,
 ) -> FastAPI:
     """Create the API. Tests can pass a custom service."""
     service = service or ModelService(default_settings)
     rto_service = rto_service or RtoPredictionService()
+    experimental_service = experimental_service or RtoExperimentalService()
     app = FastAPI(
         title="RTOShield customer-return risk API (prototype)",
         description=APP_DESCRIPTION,
@@ -40,6 +43,7 @@ def create_app(
     )
     app.state.service = service
     app.state.rto_service = rto_service
+    app.state.rto_experimental_service = experimental_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -106,7 +110,7 @@ def create_app(
 
     # Isolated RTO subsystem. These routes never share schemas, services or
     # model artefacts with the product-return API above.
-    app.include_router(create_rto_router(rto_service))
+    app.include_router(create_rto_router(rto_service, experimental_service))
 
     return app
 

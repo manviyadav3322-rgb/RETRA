@@ -14,6 +14,10 @@ import {
   makeEntry,
   mockJson,
 } from "./fixtures";
+import {
+  RTO_EXPERIMENTAL_HEALTH_DISABLED,
+  RTO_HEALTH_DISABLED,
+} from "./rto-fixtures";
 
 const { pushMock, navState } = vi.hoisted(() => ({
   pushMock: vi.fn(),
@@ -80,7 +84,7 @@ afterEach(() => {
 });
 
 describe("Landing page", () => {
-  it("shows RETRA, the van CTA, history link and experimental note", () => {
+  it("shows RETRA, the van CTA and history link without an experimental note", () => {
     render(<HomePage />);
 
     expect(screen.getByRole("heading", { name: "RETRA" })).toBeInTheDocument();
@@ -89,8 +93,9 @@ describe("Landing page", () => {
       "href",
       "/history",
     );
-    expect(screen.getByText(/not COD RTO/i)).toBeInTheDocument();
-    expect(screen.getByText(/not a verified probability/i)).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByText(/not COD RTO/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not a verified probability/i)).not.toBeInTheDocument();
     expect(document.querySelector("canvas.trail")).toBeInTheDocument();
     expect(screen.queryByText(/Fill with a sample order/i)).not.toBeInTheDocument();
   });
@@ -320,13 +325,40 @@ describe("Result page", () => {
 });
 
 describe("History page", () => {
-  it("shows the empty state with the van track", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/rto/health")) return mockJson(RTO_HEALTH_DISABLED);
+        if (url.endsWith("/rto/experimental/health")) {
+          return mockJson(RTO_EXPERIMENTAL_HEALTH_DISABLED);
+        }
+        if (url.endsWith("/rto/model-info")) {
+          return mockJson(
+            {
+              detail: "RTO prediction is disabled. No approved RTO model is configured.",
+              error_code: "RTO_DISABLED",
+              request_id: "req_history_disabled",
+            },
+            503,
+          );
+        }
+        throw new TypeError(`Unexpected fetch: ${url}`);
+      }),
+    );
+  });
+
+  it("shows the empty state with the van track", async () => {
     render(<HistoryPage />);
 
     expect(screen.getByText("No predictions yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Analyse an order" })).toHaveAttribute(
       "href",
       "/analyse",
+    );
+    expect(await screen.findByTestId("rto-history-service-state")).toHaveTextContent(
+      "Disabled",
     );
   });
 
@@ -337,6 +369,7 @@ describe("History page", () => {
     ]);
     const user = userEvent.setup();
     render(<HistoryPage />);
+    await screen.findByTestId("rto-history-service-state");
 
     const rows = screen.getAllByRole("link", { name: /score \d+ of 100/ });
     expect(rows).toHaveLength(2);

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { OrderForm } from "@/components/OrderForm";
+import { AnalyseClient } from "@/components/AnalyseClient";
 import { SiteNav } from "@/components/SiteNav";
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export default function AnalysePage() {
   return (
     <section className="app">
       <SiteNav />
-      <OrderForm />
+      <AnalyseClient />
     </section>
   );
 }

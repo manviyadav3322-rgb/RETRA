@@ -1,8 +1,19 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ApiError, getHealth, getModelInfo, predictOrder } from "@/lib/api";
+import {
+  ApiError,
+  getHealth,
+  getModelInfo,
+  getRtoExperimentalHealth,
+  getRtoHealth,
+  getRtoModelInfo,
+  predictOrder,
+  predictRto,
+  predictRtoExperimental,
+} from "@/lib/api";
 import type { PredictionRequest } from "@/lib/types";
 import { MODEL_INFO, PREDICTION_FLAGGED, VALID_ORDER } from "./fixtures";
+import { RTO_ORDER } from "./rto-fixtures";
 
 const LIVE_API_URL = process.env.LIVE_API_URL;
 
@@ -65,6 +76,71 @@ describe.skipIf(!LIVE_API_URL)("live backend integration", () => {
     } as unknown as PredictionRequest;
     await expect(predictOrder(invalid, { baseUrl })).rejects.toMatchObject({
       status: 422,
+    });
+  });
+
+  it("reads the disabled RTO health and handles disabled model-info and prediction", async () => {
+    const health = await getRtoHealth(baseUrl);
+    expect(health.service).toBe("retra-rto");
+    expect(health.contract_version).toBe("rto-contract-v1");
+    expect(health.status).toBe("disabled");
+    expect(health.model_loaded).toBe(false);
+    expect(health.model_version).toBeNull();
+
+    await expect(getRtoModelInfo(baseUrl)).rejects.toMatchObject({
+      status: 503,
+      errorCode: "RTO_DISABLED",
+    });
+    await expect(predictRto(RTO_ORDER, { baseUrl })).rejects.toMatchObject({
+      status: 503,
+      errorCode: "RTO_DISABLED",
+    });
+  });
+
+  it("handles the separate experimental RTO path honestly (disabled or real prediction)", async () => {
+    const health = await getRtoExperimentalHealth(baseUrl);
+    expect(health.service).toBe("retra-rto-experimental");
+    expect(health.experimental_notice).toBe(
+      "EXPERIMENTAL MODEL — NOT VALIDATED FOR PRODUCTION",
+    );
+
+    if (!health.enabled) {
+      expect(health.status).toBe("disabled");
+      expect(health.model_loaded).toBe(false);
+      await expect(
+        predictRtoExperimental(RTO_ORDER, { baseUrl }),
+      ).rejects.toMatchObject({
+        status: 503,
+        errorCode: "RTO_EXPERIMENTAL_DISABLED",
+      });
+      return;
+    }
+
+    expect(health.status).toBe("ok");
+    expect(health.model_loaded).toBe(true);
+    expect(health.model_status).toBe("exploratory");
+    expect(health.artifact_filename).toBe("logistic_regression.joblib");
+    expect(health.artifact_sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const prediction = await predictRtoExperimental(RTO_ORDER, { baseUrl });
+    expect(prediction.experimental).toBe(true);
+    expect(prediction.model_status).toBe("exploratory");
+    expect(prediction.target).toBe("historical_is_rto");
+    expect(prediction.score_label).toBe("Experimental historical RTO risk score");
+    expect(prediction.experimental_notice).toBe(
+      "EXPERIMENTAL MODEL — NOT VALIDATED FOR PRODUCTION",
+    );
+    expect(prediction.risk_score).toBeGreaterThanOrEqual(0);
+    expect(prediction.risk_score).toBeLessThanOrEqual(1);
+    expect(prediction.score_semantics.toLowerCase()).toContain(
+      "not a calibrated probability",
+    );
+    expect(prediction.limitations.join(" ").toLowerCase()).toContain("experimental");
+
+    // The production RTO route stays protected even while experimental mode is on.
+    await expect(predictRto(RTO_ORDER, { baseUrl })).rejects.toMatchObject({
+      status: 503,
+      errorCode: "RTO_DISABLED",
     });
   });
 });
