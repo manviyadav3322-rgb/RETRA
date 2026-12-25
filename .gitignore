@@ -1,0 +1,53 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+id_rsa*
+*.secret
+secrets/
+credentials/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node / frontend build outputs and caches
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+frontend/cache/
+
+# Local temporary workspace and uploaded reference material (not app source)
+/files/
+/work/
+*.log
+*.pid
+
+# Raw datasets (large, not part of the source baseline)
+/backend/data/
+
+# Model binaries and generated outputs (reproducible or externally provisioned)
+*.joblib
+/backend/outputs/
+/backend/audit/outputs/
+/backend/ml/outputs/
+*.zip
+*.tar.gz
